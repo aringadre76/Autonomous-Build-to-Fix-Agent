@@ -1,0 +1,21 @@
+FROM unityci/editor:ubuntu-2022.3.15f1-base-1.0.0
+
+WORKDIR /workspace
+
+RUN apt-get update && apt-get install -y \
+    git \
+    curl \
+    python3 \
+    python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip3 install -r requirements.txt
+
+COPY . .
+
+RUN chmod +x scripts/*.sh
+
+EXPOSE 8000
+
+CMD ["python3", "src/main.py"]

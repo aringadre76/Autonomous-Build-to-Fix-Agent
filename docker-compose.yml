@@ -1,0 +1,44 @@
+version: '3.8'
+
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://postgres:password@db:5432/buildfix_db
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - db
+      - redis
+    volumes:
+      - ./src:/app/src
+      - ./logs:/app/logs
+
+  db:
+    image: postgres:15
+    environment:
+      - POSTGRES_DB=buildfix_db
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  unity-builder:
+    image: unityci/editor:ubuntu-2022.3.15f1-base-1.0.0
+    volumes:
+      - ./unity-projects:/workspace
+      - ./unity-license:/root/.local/share/unity3d/Unity
+    environment:
+      - UNITY_LICENSE_FILE=/root/.local/share/unity3d/Unity/Unity_lic.ulf
+    command: tail -f /dev/null
+
+volumes:
+  postgres_data:

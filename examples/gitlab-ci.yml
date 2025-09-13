@@ -1,0 +1,66 @@
+stages:
+  - build
+  - test
+  - notify
+
+variables:
+  UNITY_VERSION: "2022.3.15f1"
+  BUILD_PATH: "Build/"
+
+build:
+  stage: build
+  image: unityci/editor:ubuntu-2022.3.15f1-base-1.0.0
+  before_script:
+    - mkdir -p $BUILD_PATH
+  script:
+    - unity-editor -batchmode -quit -projectPath . -buildTarget StandaloneLinux64 -executeMethod BuildScript.BuildForCI
+  artifacts:
+    paths:
+      - $BUILD_PATH
+    expire_in: 1 hour
+  only:
+    - main
+    - develop
+    - merge_requests
+
+test:
+  stage: test
+  image: unityci/editor:ubuntu-2022.3.15f1-base-1.0.0
+  script:
+    - unity-editor -batchmode -quit -projectPath . -runTests -testResults TestResults.xml
+  artifacts:
+    reports:
+      junit: TestResults.xml
+  only:
+    - main
+    - develop
+    - merge_requests
+
+notify_failure:
+  stage: notify
+  image: curlimages/curl:latest
+  script:
+    - |
+      if [ "$CI_JOB_STATUS" = "failed" ]; then
+        curl -X POST "$BUILD_FIX_AGENT_URL/api/webhooks/gitlab" \
+          -H "Content-Type: application/json" \
+          -H "X-Gitlab-Token: $WEBHOOK_SECRET" \
+          -d '{
+            "object_kind": "pipeline",
+            "object_attributes": {
+              "status": "failed",
+              "ref": "'$CI_COMMIT_REF_NAME'",
+              "sha": "'$CI_COMMIT_SHA'",
+              "web_url": "'$CI_PIPELINE_URL'"
+            },
+            "project": {
+              "namespace": "'$CI_PROJECT_NAMESPACE'",
+              "name": "'$CI_PROJECT_NAME'"
+            }
+          }'
+      fi
+  only:
+    - main
+    - develop
+    - merge_requests
+  when: on_failure

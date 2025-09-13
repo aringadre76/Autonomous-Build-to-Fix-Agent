@@ -1,0 +1,65 @@
+name: Unity Build and Test
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      
+    - name: Setup Unity
+      uses: game-ci/unity-setup@v2
+      with:
+        unity-version: 2022.3.15f1
+        
+    - name: Cache Unity Library
+      uses: actions/cache@v3
+      with:
+        path: Library
+        key: Library-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+        restore-keys: |
+          Library-
+          
+    - name: Build Unity Project
+      uses: game-ci/unity-builder@v2
+      with:
+        targetPlatform: StandaloneLinux64
+        projectPath: .
+        buildMethod: BuildScript.BuildForCI
+        
+    - name: Upload Build Artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: Build
+        path: Build/
+        
+    - name: Notify Build Fix Agent on Failure
+      if: failure()
+      run: |
+        curl -X POST "${{ secrets.BUILD_FIX_AGENT_URL }}/api/webhooks/github" \
+          -H "Content-Type: application/json" \
+          -H "X-Hub-Signature-256: sha256=${{ secrets.WEBHOOK_SIGNATURE }}" \
+          -d '{
+            "action": "completed",
+            "workflow_run": {
+              "conclusion": "failure",
+              "head_branch": "${{ github.ref_name }}",
+              "head_commit": {
+                "id": "${{ github.sha }}"
+              },
+              "logs_url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            },
+            "repository": {
+              "owner": {
+                "login": "${{ github.repository_owner }}"
+              },
+              "name": "${{ github.event.repository.name }}"
+            }
+          }'
